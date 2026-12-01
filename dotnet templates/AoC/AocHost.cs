@@ -200,7 +200,22 @@ public sealed class AocConfig
 
 public static class AocInput
 {
-    internal static string ProjectRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+    internal static string ProjectRoot
+    {
+        get
+        {
+            // normally the exe is in <project>\bin\<config>\<tfm>
+            string Root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+
+            // BenchmarkDotNet runs a copy from <project>\bin\<config>\<tfm>\<guid>\bin\<config>\<tfm>,
+            // so three levels up is its temp folder and the real project is four more levels up
+            string BenchmarkRoot = Path.GetFullPath(Path.Combine(Root, "..", "..", "..", ".."));
+            if (!File.Exists(Path.Combine(Root, "AocHost.cs")) && File.Exists(Path.Combine(BenchmarkRoot, "AocHost.cs")))
+                return BenchmarkRoot;
+
+            return Root;
+        }
+    }
     
     public static async Task<string[]> LoadAsync(AocConfig config)
     {
