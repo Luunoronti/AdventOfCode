@@ -4,10 +4,10 @@ namespace AoC;
 public static class Solver
 {
     // benchmark results, live input:
-    // | Version | Mean     | Error    | StdDev   | Median   | Gen0    | Gen1   | Allocated |
-    // |-------- |---------:|---------:|---------:|---------:|--------:|-------:|----------:|
-    // | stack   | 46.38 us | 0.354 us | 0.314 us | 46.49 us |       - |      - |         - |
-    // | linq    | 90.30 us | 0.623 us | 0.553 us | 90.13 us | 12.8174 | 5.0049 | 237.49 KB |
+    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Gen0    | Gen1   | Allocated |
+    // |-------- |----------:|---------:|---------:|---------:|---------:|--------:|-------:|----------:|
+    // | stack   |  0.046 ms | 46.38 us | 0.354 us | 0.314 us | 46.49 us |       - |      - |         - |
+    // | linq    |  0.090 ms | 90.30 us | 0.623 us | 0.553 us | 90.13 us | 12.8174 | 5.0049 | 237.49 KB |
     [ExpectedResult("test", 186276)]
     [ExpectedResult("live", 126865256)]
     public static unsafe long SolvePart1(string FilePath)
@@ -23,10 +23,10 @@ public static class Solver
     }
 
     // benchmark results, live input:
-    // | Version | Mean     | Error    | StdDev   | Median   | Gen0    | Gen1   | Allocated |
-    // |-------- |---------:|---------:|---------:|---------:|--------:|-------:|----------:|
-    // | stack   | 46.15 us | 0.440 us | 0.412 us | 46.10 us |       - |      - |         - |
-    // | linq    | 90.34 us | 0.630 us | 0.559 us | 90.45 us | 12.8174 | 5.0049 | 237.49 KB |
+    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Gen0    | Gen1   | Allocated |
+    // |-------- |----------:|---------:|---------:|---------:|---------:|--------:|-------:|----------:|
+    // | stack   |  0.046 ms | 46.15 us | 0.440 us | 0.412 us | 46.10 us |       - |      - |         - |
+    // | linq    |  0.090 ms | 90.34 us | 0.630 us | 0.559 us | 90.45 us | 12.8174 | 5.0049 | 237.49 KB |
     [ExpectedResult("test", 193050)]
     [ExpectedResult("live", 22929900)]
     public static unsafe long SolvePart2(string FilePath)
