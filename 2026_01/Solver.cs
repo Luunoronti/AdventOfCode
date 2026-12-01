@@ -43,73 +43,72 @@ public static class Solver
 
     private static long Solve(string FilePath, bool LeastFrequent)
     {
-        var FileSize = FileIO.GetFileSize(FilePath);
-        ReadOnlySpan<byte> Buffer = stackalloc byte[FileSize];
-        FileIO.ReadToBuffer(FilePath, Buffer);
+        var fileSize = FileIO.GetFileSize(FilePath);
+        ReadOnlySpan<byte> buffer = stackalloc byte[fileSize];
+        FileIO.ReadToBuffer(FilePath, buffer);
 
         const int MaxValue = 1024;
-        Span<int> Counts = stackalloc int[MaxValue];
-        Counts.Clear();
+        Span<int> counts = stackalloc int[MaxValue];
+        counts.Clear();
 
         var c = 0;
-        while (c < Buffer.Length)
+        while (c < buffer.Length)
         {
             // skip line endings
-            if (Buffer[c] < '0' || Buffer[c] > '9')
+            if (buffer[c] < '0' || buffer[c] > '9')
             {
                 c++;
                 continue;
             }
 
             var num = 0;
-            while (c < Buffer.Length && Buffer[c] >= '0' && Buffer[c] <= '9')
+            while (c < buffer.Length && buffer[c] >= '0' && buffer[c] <= '9')
             {
-                num = num * 10 + (Buffer[c++] - '0');
+                num = num * 10 + (buffer[c++] - '0');
             }
 
-            Counts[num]++;
+            counts[num]++;
         }
 
-        // three best groups so far, Best1 is the best one
-        var Best1Value = 0;
-        var Best2Value = 0;
-        var Best3Value = 0;
-        var Best1Score = int.MinValue;
-        var Best2Score = int.MinValue;
-        var Best3Score = int.MinValue;
+        // find 3 best
+        var best1val = 0;
+        var best2val = 0;
+        var best3val = 0;
+        var best1s = int.MinValue;
+        var best2s = int.MinValue;
+        var best3s = int.MinValue;
 
-        for (var Value = 0; Value < MaxValue; Value++)
+        for (var i = 0; i < MaxValue; i++)
         {
-            var Count = Counts[Value];
-            if (Count == 0) continue;
+            var n = counts[i];
+            if (n == 0) continue;
 
-            // for least frequent we flip the sign, so the same comparisons work
-            var Score = LeastFrequent ? -Count : Count;
+            // if LeastFrequent, flip the sign, so same comparisons work
+            n = LeastFrequent ? -n : n;
 
-            if (Score > Best1Score)
+            if (n > best1s)
             {
-                // new best, move the other two one place down
-                Best3Value = Best2Value;
-                Best3Score = Best2Score;
-                Best2Value = Best1Value;
-                Best2Score = Best1Score;
-                Best1Value = Value;
-                Best1Score = Score;
+                best3val = best2val;
+                best2val = best1val;
+                best1val = i;
+                best3s = best2s;
+                best2s = best1s;
+                best1s = n;
             }
-            else if (Score > Best2Score)
+            else if (n > best2s)
             {
-                Best3Value = Best2Value;
-                Best3Score = Best2Score;
-                Best2Value = Value;
-                Best2Score = Score;
+                best3val = best2val;
+                best2val = i;
+                best3s = best2s;
+                best2s = n;
             }
-            else if (Score > Best3Score)
+            else if (n > best3s)
             {
-                Best3Value = Value;
-                Best3Score = Score;
+                best3val = i;
+                best3s = n;
             }
         }
 
-        return (long)Best1Value * Best2Value * Best3Value;
+        return (long)best1val * best2val * best3val;
     }
 }
