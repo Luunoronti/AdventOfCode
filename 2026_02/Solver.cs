@@ -3,9 +3,8 @@ namespace AoC;
 [DefaultInput("live")]
 public static class Solver
 {
-    // 876.4 nanoseconds
-    //   Error    StdDev     Median   Allocated
-    // 6.46 ns   6.04 ns   878.7 ns           -
+    // Benchmark: 876.4 nanoseconds
+    //            error 6.46 ns | stddev 6.04 ns | median 878.7 ns | allocated 0
     [ExpectedResult("test1", 16)]
     [ExpectedResult("test2", 33)]
     [ExpectedResult("test3", 55)]
@@ -43,9 +42,8 @@ public static class Solver
     }
 
 
-    // 2.800 microseconds
-    //    Error     StdDev     Median   Allocated
-    // 0.016 us   0.015 us   2.797 us           -
+    // Benchmark: 2.800 microseconds
+    //            error 0.016 us | stddev 0.015 us | median 2.797 us | allocated 0
     [ExpectedResult("test5", 32)]
     [ExpectedResult("test6", 33)]
     [ExpectedResult("test7", 55)]
