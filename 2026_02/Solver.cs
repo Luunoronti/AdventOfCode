@@ -12,7 +12,7 @@ namespace AoC;
 [Expected("live",  Part1 = 3546, Part2 = 5761)]
 public static class Solver
 {
-    // Benchmark: 876.4 nanoseconds
+    // Benchmark: 876.4 nanoseconds (0.0008764 ms)
     //            error 6.46 ns | stddev 6.04 ns | median 878.7 ns | allocated 0
     public static long SolvePart1(string FilePath, ReadOnlySpan<byte> FileContent)
     {
@@ -46,7 +46,7 @@ public static class Solver
     }
 
 
-    // Benchmark: 2.800 microseconds
+    // Benchmark: 2.800 microseconds (0.002800 ms)
     //            error 0.016 us | stddev 0.015 us | median 2.797 us | allocated 0
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {

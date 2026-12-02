@@ -127,7 +127,8 @@ public static class AocHost
         }
 
         var oldC = Console.ForegroundColor;
-        Console.ForegroundColor = Value == null ? (oldC) : (ok ? ConsoleColor.Green : ConsoleColor.Red);
+        // green or red only when there is an expected value to compare with, otherwise the color stays as it was
+        Console.ForegroundColor = Value == null || expected == null ? (oldC) : (ok ? ConsoleColor.Green : ConsoleColor.Red);
         if (result.Contains(Environment.NewLine))
         {
             Console.WriteLine($"{Name}:");
