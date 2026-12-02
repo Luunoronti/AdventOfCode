@@ -48,14 +48,14 @@ public static class AocHost
             if (PathMethod is not null)
             {
                 var Solve = PathMethod.CreateDelegate<PathSolver>();
-                Results.Add(($"Part {Part}" + (Both ? " (file)" : ""), Solve(FilePath), GetExpectedResult(PathMethod, SpanMethod, Config.InputKind)));
+                Results.Add(($"Part {Part}" + (Both ? " (file)" : ""), Solve(FilePath), GetExpectedResult(SolverType, Part, Config.InputKind)));
             }
 
             if (SpanMethod is not null)
             {
                 var Solve = SpanMethod.CreateDelegate<SpanSolver>();
                 Input ??= File.ReadAllBytes(FilePath);
-                Results.Add(($"Part {Part}" + (Both ? " (span)" : ""), Solve(FilePath, Input), GetExpectedResult(SpanMethod, PathMethod, Config.InputKind)));
+                Results.Add(($"Part {Part}" + (Both ? " (span)" : ""), Solve(FilePath, Input), GetExpectedResult(SolverType, Part, Config.InputKind)));
             }
         }
 
@@ -69,18 +69,17 @@ public static class AocHost
         return Attr?.InputKind;
     }
 
-    // expected results are taken from the method itself
-    // if it has none at all, they are taken from the other version of the same part
-    private static string? GetExpectedResult(MethodInfo method, MethodInfo? otherVersion, string inputKind)
+    // expected results are on the solver class, one [Expected] per input
+    // null when nothing is given for this input and part
+    private static string? GetExpectedResult(Type SolverType, int Part, string inputKind)
     {
-        var attrs = method.GetCustomAttributes(typeof(ExpectedResultAttribute), inherit: false).Cast<ExpectedResultAttribute>().ToArray();
-        if (attrs.Length == 0 && otherVersion is not null)
-            attrs = otherVersion.GetCustomAttributes(typeof(ExpectedResultAttribute), inherit: false).Cast<ExpectedResultAttribute>().ToArray();
-
-        foreach (var attr in attrs)
+        foreach (var attr in SolverType.GetCustomAttributes<ExpectedAttribute>(inherit: false))
         {
-            if (string.Equals(attr.InputKind, inputKind, StringComparison.OrdinalIgnoreCase))
-                return attr.Value;
+            if (!string.Equals(attr.InputKind, inputKind, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (Part == 1 && attr.HasPart1) return attr.Part1.ToString();
+            if (Part == 2 && attr.HasPart2) return attr.Part2.ToString();
         }
 
         return null;
@@ -520,28 +519,37 @@ public static class AocTitle
     }
 }
 
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-public sealed class ExpectedResultAttribute : Attribute
+// Expected results for one input, put on the solver class:
+//     [Expected("test", Part1 = 16, Part2 = 25)]
+//     [Expected("live", Part1 = 3546)]
+// A part can be left out when there is no expected value for it.
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+public sealed class ExpectedAttribute : Attribute
 {
+    private long _part1;
+    private long _part2;
+
     public string InputKind { get; }
-    public string Value { get; }
 
-    public ExpectedResultAttribute(string inputKind, string value)
+    public long Part1
     {
-        InputKind = inputKind;
-        Value = value;
+        get => _part1;
+        set { _part1 = value; HasPart1 = true; }
     }
 
-    public ExpectedResultAttribute(string inputKind, long value)
+    public long Part2
     {
-        InputKind = inputKind;
-        Value = value.ToString();
+        get => _part2;
+        set { _part2 = value; HasPart2 = true; }
     }
 
-    public ExpectedResultAttribute(string inputKind, int value)
+    // true only when the part was given in the attribute
+    public bool HasPart1 { get; private set; }
+    public bool HasPart2 { get; private set; }
+
+    public ExpectedAttribute(string inputKind)
     {
         InputKind = inputKind;
-        Value = value.ToString();
     }
 }
 

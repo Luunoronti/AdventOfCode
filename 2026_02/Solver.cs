@@ -1,15 +1,19 @@
 namespace AoC;
 
 [DefaultInput("live")]
+[Expected("test1", Part1 = 16)]
+[Expected("test2", Part1 = 11)]
+[Expected("test3", Part1 = 30)]
+[Expected("test4", Part1 = 35)]
+[Expected("test5", Part2 = 32)]
+[Expected("test6", Part2 = 33)]
+[Expected("test7", Part2 = 55)]
+[Expected("test8", Part2 = 103)]
+[Expected("live",  Part1 = 3546, Part2 = 5761)]
 public static class Solver
 {
     // Benchmark: 876.4 nanoseconds
     //            error 6.46 ns | stddev 6.04 ns | median 878.7 ns | allocated 0
-    [ExpectedResult("test1", 16)]
-    [ExpectedResult("test2", 33)]
-    [ExpectedResult("test3", 55)]
-    [ExpectedResult("test4", 103)]
-    [ExpectedResult("live", 3546)]
     public static long SolvePart1(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         var curr = 0;
@@ -44,11 +48,6 @@ public static class Solver
 
     // Benchmark: 2.800 microseconds
     //            error 0.016 us | stddev 0.015 us | median 2.797 us | allocated 0
-    [ExpectedResult("test5", 32)]
-    [ExpectedResult("test6", 33)]
-    [ExpectedResult("test7", 55)]
-    [ExpectedResult("test8", 103)]
-    [ExpectedResult("live", 5761)]
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         // we do not care about program order anymore,
