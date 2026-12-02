@@ -3,6 +3,10 @@ namespace AoC;
 [DefaultInput("live")]
 public static class Solver
 {
+    // benchmark results, live input:
+    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Allocated |
+    // |-------- |----------:|---------:|---------:|---------:|---------:|----------:|
+    // | stack   |  0.042 ms | 41.79 us | 0.419 us | 0.392 us | 41.90 us |         - |
     [ExpectedResult("test1", 16)]
     [ExpectedResult("test2", 33)]
     [ExpectedResult("test3", 55)]
@@ -43,6 +47,10 @@ public static class Solver
     }
 
 
+    // benchmark results, live input:
+    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Allocated |
+    // |-------- |----------:|---------:|---------:|---------:|---------:|----------:|
+    // | stack   |  0.043 ms | 43.41 us | 0.177 us | 0.165 us | 43.34 us |         - |
     [ExpectedResult("test5", 32)]
     [ExpectedResult("test6", 33)]
     [ExpectedResult("test7", 55)]
