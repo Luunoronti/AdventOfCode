@@ -22,7 +22,7 @@ public static class Solver
 
         for (var c = 0; c < buffer.Length; c++)
         {
-            // get color's distance rom 0
+            // get color's distance from 0
             var clr = (char)buffer[c];
             var target = clr switch
             {
@@ -95,16 +95,16 @@ public static class Solver
             {
                 var target = (curr + dist) % 6;
 
-                // if no colors of this distance left, try one less
+                // if no colors of this distance are left, try one less
                 if (colors[target] == 0) continue;
 
                 // we have the color, use it and advance
                 colors[target]--;
-                total--; // we have use one color
+                total--; // we have used one color
                 sum += dist;
                 curr = target;
 
-                // go back to looking for next best move
+                // go back, look for next best move
                 break;
             }
         }
