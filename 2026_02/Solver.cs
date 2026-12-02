@@ -3,27 +3,14 @@ namespace AoC;
 [DefaultInput("live")]
 public static class Solver
 {
-    // benchmark results, live input:
-    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Allocated |
-    // |-------- |----------:|---------:|---------:|---------:|---------:|----------:|
-    // | stack   |  0.039 ms | 39.34 us | 0.147 us | 0.138 us | 39.36 us |         - |
+    // 876.4 nanoseconds
+    //   Error    StdDev     Median   Allocated
+    // 6.46 ns   6.04 ns   878.7 ns           -
     [ExpectedResult("test1", 16)]
     [ExpectedResult("test2", 33)]
     [ExpectedResult("test3", 55)]
     [ExpectedResult("test4", 103)]
     [ExpectedResult("live", 3546)]
-    public static unsafe long SolvePart1(string FilePath)
-    {
-        ReadOnlySpan<byte> buffer = stackalloc byte[FileIO.GetFileSize(FilePath)];
-        FileIO.ReadToBuffer(FilePath, buffer);
-
-        return SolvePart1(FilePath, buffer);
-    }
-
-    // benchmark results, live input:
-    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Allocated |
-    // |-------- |----------:|---------:|---------:|---------:|---------:|----------:|
-    // | span    |  0.001 ms | 0.870 us | 0.006 us | 0.006 us | 0.871 us |         - |
     public static long SolvePart1(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         var curr = 0;
@@ -56,27 +43,14 @@ public static class Solver
     }
 
 
-    // benchmark results, live input:
-    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Allocated |
-    // |-------- |----------:|---------:|---------:|---------:|---------:|----------:|
-    // | stack   |  0.041 ms | 41.07 us | 0.136 us | 0.114 us | 41.04 us |         - |
+    // 2.800 microseconds
+    //    Error     StdDev     Median   Allocated
+    // 0.016 us   0.015 us   2.797 us           -
     [ExpectedResult("test5", 32)]
     [ExpectedResult("test6", 33)]
     [ExpectedResult("test7", 55)]
     [ExpectedResult("test8", 103)]
     [ExpectedResult("live", 5761)]
-    public static unsafe long SolvePart2(string FilePath)
-    {
-        ReadOnlySpan<byte> buffer = stackalloc byte[FileIO.GetFileSize(FilePath)];
-        FileIO.ReadToBuffer(FilePath, buffer);
-
-        return SolvePart2(FilePath, buffer);
-    }
-
-    // algorithm only, the file content is already loaded
-    // | Version | Mean (ms) | Mean     | Error    | StdDev   | Median   | Allocated |
-    // |-------- |----------:|---------:|---------:|---------:|---------:|----------:|
-    // | span    |  0.003 ms | 2.803 us | 0.004 us | 0.004 us | 2.803 us |         - |
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         // we do not care about program order anymore,
