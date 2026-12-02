@@ -26,9 +26,79 @@ public static class AocHost
             return;
         }
 
-        await AocInput.EnsureExistsAsync(Config);
-        var FilePath = AocInput.ResolveInputPath(Config);
         var Title = await AocTitle.TryGetTitleAsync(Config);
+
+        if (string.Equals(Config.InputKind, AllInputs, StringComparison.OrdinalIgnoreCase))
+        {
+            await RunAllAsync(Config, SolverType, Title);
+            return;
+        }
+
+        await AocInput.EnsureExistsAsync(Config);
+        var Results = SolveInput(SolverType, Config, OnlyExpected: false);
+
+        PrintHeader(Config, Title);
+        foreach (var Result in Results)
+            PrintResult(Result.Name, Result.Value, Result.Expected);
+    }
+
+    // --input=all (or [DefaultInput("all")]) runs every input that has an [Expected] attribute
+    private const string AllInputs = "all";
+
+    // Runs the inputs in the order of the [Expected] attributes.
+    // For each input only the parts given in its attribute are run, so every printed result is either green or red.
+    private static async Task RunAllAsync(AocConfig Config, Type SolverType, string? Title)
+    {
+        PrintHeader(Config, Title);
+
+        var InputKinds = SolverType.GetCustomAttributes<ExpectedAttribute>(inherit: false)
+            .Select(Attr => Attr.InputKind)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (InputKinds.Count == 0)
+        {
+            Console.WriteLine($"{SolverType.Name} has no [Expected] attributes, nothing to run.");
+            return;
+        }
+
+        var Passed = 0;
+        var Total = 0;
+        foreach (var InputKind in InputKinds)
+        {
+            var InputConfig = Config.WithInputKind(InputKind);
+            Console.WriteLine(InputKind);
+
+            try
+            {
+                await AocInput.EnsureExistsAsync(InputConfig);
+            }
+            catch (Exception Error)
+            {
+                // a missing input does not stop the other inputs
+                var OldColor = Console.ForegroundColor;
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"  {Error.Message}");
+                Console.ForegroundColor = OldColor;
+                continue;
+            }
+
+            foreach (var Result in SolveInput(SolverType, InputConfig, OnlyExpected: true))
+            {
+                PrintResult("  " + Result.Name, Result.Value, Result.Expected);
+                Total++;
+                if (Result.Value.ToString() == Result.Expected) Passed++;
+            }
+        }
+
+        Console.WriteLine(new string('-', 40));
+        Console.WriteLine($"{Passed} of {Total} as expected");
+    }
+
+    // Runs both parts on one input. With OnlyExpected a part without an expected value for this input is skipped.
+    private static List<(string Name, long Value, string? Expected)> SolveInput(Type SolverType, AocConfig Config, bool OnlyExpected)
+    {
+        var FilePath = AocInput.ResolveInputPath(Config);
 
         // file content, read only when some part has a version that takes it
         byte[]? Input = null;
@@ -36,6 +106,9 @@ public static class AocHost
         var Results = new List<(string Name, long Value, string? Expected)>();
         for (var Part = 1; Part <= 2; Part++)
         {
+            var Expected = GetExpectedResult(SolverType, Part, Config.InputKind);
+            if (OnlyExpected && Expected is null) continue;
+
             var PathMethod = AocSolvers.FindPathVersion(SolverType, Part);
             var SpanMethod = AocSolvers.FindSpanVersion(SolverType, Part);
 
@@ -48,20 +121,18 @@ public static class AocHost
             if (PathMethod is not null)
             {
                 var Solve = PathMethod.CreateDelegate<PathSolver>();
-                Results.Add(($"Part {Part}" + (Both ? " (file)" : ""), Solve(FilePath), GetExpectedResult(SolverType, Part, Config.InputKind)));
+                Results.Add(($"Part {Part}" + (Both ? " (file)" : ""), Solve(FilePath), Expected));
             }
 
             if (SpanMethod is not null)
             {
                 var Solve = SpanMethod.CreateDelegate<SpanSolver>();
                 Input ??= File.ReadAllBytes(FilePath);
-                Results.Add(($"Part {Part}" + (Both ? " (span)" : ""), Solve(FilePath, Input), GetExpectedResult(SolverType, Part, Config.InputKind)));
+                Results.Add(($"Part {Part}" + (Both ? " (span)" : ""), Solve(FilePath, Input), Expected));
             }
         }
 
-        PrintHeader(Config, Title);
-        foreach (var Result in Results)
-            PrintResult(Result.Name, Result.Value, Result.Expected);
+        return Results;
     }
     private static string? GetDefaultInputKind(Type SolverType)
     {
@@ -126,17 +197,27 @@ public static class AocHost
             ok = string.Equals(result, expected, StringComparison.OrdinalIgnoreCase);
         }
 
+        // a wrong result also says what it should be and how far off it is (result minus expected)
+        var note = "";
+        if (Value is not null && expected is not null && !ok)
+        {
+            note = $" (expected {expected}";
+            if (long.TryParse(result, out var actual) && long.TryParse(expected, out var wanted))
+                note += $", difference {actual - wanted:+#;-#;0}";
+            note += ")";
+        }
+
         var oldC = Console.ForegroundColor;
         // green or red only when there is an expected value to compare with, otherwise the color stays as it was
         Console.ForegroundColor = Value == null || expected == null ? (oldC) : (ok ? ConsoleColor.Green : ConsoleColor.Red);
         if (result.Contains(Environment.NewLine))
         {
-            Console.WriteLine($"{Name}:");
+            Console.WriteLine($"{Name}:{note}");
             Console.WriteLine(result);
         }
         else
         {
-            Console.WriteLine($"{Name}: {result}");
+            Console.WriteLine($"{Name}: {result}{note}");
         }
         Console.ForegroundColor = oldC;
     }
@@ -190,6 +271,17 @@ public sealed class AocConfig
     /// AoC session cookie value (e.g. from AOC_SESSION env var).
     /// </summary>
     public string? SessionToken { get; init; }
+
+    // same settings for another input, used when all inputs are run one after another
+    public AocConfig WithInputKind(string InputKind) => new AocConfig
+    {
+        Year = Year,
+        Day = Day,
+        InputKind = InputKind,
+        InputFileOverride = null,
+        Benchmark = Benchmark,
+        SessionToken = SessionToken
+    };
 
     public static AocConfig Parse(string[] args, string? DefaultInputKind = null)
     {
