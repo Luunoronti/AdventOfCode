@@ -6,6 +6,7 @@ using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Diagnosers;
+using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
 namespace AoC;
@@ -13,9 +14,9 @@ namespace AoC;
 
 public static class AocHost
 {
-    public static async Task RunAsync(string[] Args, Func<string, long> SolvePart1, Func<string, long> SolvePart2)
+    public static async Task RunAsync(string[] Args, Type SolverType)
     {
-        var DefaultInputKind = GetDefaultInputKind(SolvePart1.Method);
+        var DefaultInputKind = GetDefaultInputKind(SolverType);
         AocConfig Config = AocConfig.Parse(Args, DefaultInputKind);
 
         if (Config.Benchmark)
@@ -25,33 +26,56 @@ public static class AocHost
             return;
         }
 
-        var Lines = await AocInput.LoadAsync(Config);
+        await AocInput.EnsureExistsAsync(Config);
         var FilePath = AocInput.ResolveInputPath(Config);
         var Title = await AocTitle.TryGetTitleAsync(Config);
 
-        var Part1Result = SolvePart1(FilePath);
-        var Part2Result = SolvePart2(FilePath);
+        // file content, read only when some part has a version that takes it
+        byte[]? Input = null;
 
-        var expected1 = GetExpectedResult(SolvePart1.Method, Config.InputKind);
-        var expected2 = GetExpectedResult(SolvePart2.Method, Config.InputKind);
+        var Results = new List<(string Name, long Value, string? Expected)>();
+        for (var Part = 1; Part <= 2; Part++)
+        {
+            var PathMethod = AocSolvers.FindPathVersion(SolverType, Part);
+            var SpanMethod = AocSolvers.FindSpanVersion(SolverType, Part);
+
+            if (PathMethod is null && SpanMethod is null)
+                throw new InvalidOperationException($"{SolverType.Name} has no SolvePart{Part}(string) and no SolvePart{Part}(string, ReadOnlySpan<byte>)");
+
+            // when a part has both versions, both are run and the names say which is which
+            var Both = PathMethod is not null && SpanMethod is not null;
+
+            if (PathMethod is not null)
+            {
+                var Solve = PathMethod.CreateDelegate<PathSolver>();
+                Results.Add(($"Part {Part}" + (Both ? " (file)" : ""), Solve(FilePath), GetExpectedResult(PathMethod, SpanMethod, Config.InputKind)));
+            }
+
+            if (SpanMethod is not null)
+            {
+                var Solve = SpanMethod.CreateDelegate<SpanSolver>();
+                Input ??= File.ReadAllBytes(FilePath);
+                Results.Add(($"Part {Part}" + (Both ? " (span)" : ""), Solve(FilePath, Input), GetExpectedResult(SpanMethod, PathMethod, Config.InputKind)));
+            }
+        }
 
         PrintHeader(Config, Title);
-        PrintResult("Part 1", Part1Result, expected1);
-        PrintResult("Part 2", Part2Result, expected2);
+        foreach (var Result in Results)
+            PrintResult(Result.Name, Result.Value, Result.Expected);
     }
-    private static string? GetDefaultInputKind(MethodInfo Method)
+    private static string? GetDefaultInputKind(Type SolverType)
     {
-        Type? SolverType = Method.DeclaringType;
-        if (SolverType is null)
-            return null;
-
         var Attr = SolverType.GetCustomAttribute<DefaultInputAttribute>(inherit: false);
         return Attr?.InputKind;
     }
 
-    private static string? GetExpectedResult(MethodInfo method, string inputKind)
+    // expected results are taken from the method itself
+    // if it has none at all, they are taken from the other version of the same part
+    private static string? GetExpectedResult(MethodInfo method, MethodInfo? otherVersion, string inputKind)
     {
-        var attrs = method.GetCustomAttributes(typeof(ExpectedResultAttribute), inherit: false).Cast<ExpectedResultAttribute>();
+        var attrs = method.GetCustomAttributes(typeof(ExpectedResultAttribute), inherit: false).Cast<ExpectedResultAttribute>().ToArray();
+        if (attrs.Length == 0 && otherVersion is not null)
+            attrs = otherVersion.GetCustomAttributes(typeof(ExpectedResultAttribute), inherit: false).Cast<ExpectedResultAttribute>().ToArray();
 
         foreach (var attr in attrs)
         {
@@ -115,6 +139,27 @@ public static class AocHost
             Console.WriteLine($"{Name}: {result}");
         }
         Console.ForegroundColor = oldC;
+    }
+}
+
+// --------------------------------------------------
+// Solver versions
+// Each part can have a version that takes the file path (and reads the file its own way),
+// a version that also takes the already loaded file content, or both. Both have the same name.
+// --------------------------------------------------
+
+public delegate long PathSolver(string FilePath);
+public delegate long SpanSolver(string FilePath, ReadOnlySpan<byte> Input);
+
+public static class AocSolvers
+{
+    public static MethodInfo? FindPathVersion(Type SolverType, int Part) => Find(SolverType, Part, typeof(string));
+    public static MethodInfo? FindSpanVersion(Type SolverType, int Part) => Find(SolverType, Part, typeof(string), typeof(ReadOnlySpan<byte>));
+
+    private static MethodInfo? Find(Type SolverType, int Part, params Type[] ParameterTypes)
+    {
+        var Method = SolverType.GetMethod($"SolvePart{Part}", BindingFlags.Public | BindingFlags.Static, ParameterTypes);
+        return Method is not null && Method.ReturnType == typeof(long) ? Method : null;
     }
 }
 
@@ -217,12 +262,13 @@ public static class AocInput
         }
     }
     
-    public static async Task<string[]> LoadAsync(AocConfig config)
+    // makes sure the input file is there (downloads the live one when needed), does not read it
+    public static async Task EnsureExistsAsync(AocConfig config)
     {
         string filePath = ResolveInputPath(config);
 
         if (File.Exists(filePath))
-            return await File.ReadAllLinesAsync(filePath);
+            return;
 
         // If it's the live input file and doesn't exist yet: download it.
         if (IsLiveFile(config, filePath))
@@ -240,7 +286,7 @@ public static class AocInput
                 }
 
             await DownloadLiveAsync(config, filePath);
-            return await File.ReadAllLinesAsync(filePath);
+            return;
         }
 
         throw new FileNotFoundException($"Input file not found: {filePath}");
@@ -302,31 +348,68 @@ public class AocBenchmarks
             AddColumn(StatisticColumn.Mean, StatisticColumn.Error, StatisticColumn.StdDev, StatisticColumn.Median);
             AddDiagnoser(MemoryDiagnoser.Default);
             AddColumn(MeanMsColumn.Instance);
+
+            // only the versions the solver really has are benchmarked
+            AddFilter(new SimpleFilter(Case => FindSolver(Case.Descriptor.WorkloadMethod.Name) is not null));
         }
     }
 
-    private string[] _lines = Array.Empty<string>();
+    // benchmark name -> solver method, null when the solver has no such version
+    private static MethodInfo? FindSolver(string BenchmarkName) => BenchmarkName switch
+    {
+        nameof(Part1) => AocSolvers.FindPathVersion(typeof(Solver), 1),
+        nameof(Part2) => AocSolvers.FindPathVersion(typeof(Solver), 2),
+        nameof(Part1Span) => AocSolvers.FindSpanVersion(typeof(Solver), 1),
+        nameof(Part2Span) => AocSolvers.FindSpanVersion(typeof(Solver), 2),
+        _ => null
+    };
+
+    private PathSolver? _part1Path;
+    private PathSolver? _part2Path;
+    private SpanSolver? _part1Span;
+    private SpanSolver? _part2Span;
+    private byte[] _input = Array.Empty<byte>();
     string filePath = string.Empty;
     [GlobalSetup]
     public async Task Setup()
     {
         // Uses template defaults (2025 / 7),
         var config = AocConfig.Parse(Array.Empty<string>());
-        _ = await AocInput.LoadAsync(config);
+        await AocInput.EnsureExistsAsync(config);
         filePath = AocInput.ResolveInputPath(config);
-        _lines = File.ReadAllLines(filePath);
+
+        _part1Path = FindSolver(nameof(Part1))?.CreateDelegate<PathSolver>();
+        _part2Path = FindSolver(nameof(Part2))?.CreateDelegate<PathSolver>();
+        _part1Span = FindSolver(nameof(Part1Span))?.CreateDelegate<SpanSolver>();
+        _part2Span = FindSolver(nameof(Part2Span))?.CreateDelegate<SpanSolver>();
+
+        // the span versions get the file content loaded here, so reading the file is not measured
+        if (_part1Span is not null || _part2Span is not null)
+            _input = File.ReadAllBytes(filePath);
     }
 
     [Benchmark]
     public void Part1()
     {
-        Solver.SolvePart1(filePath);
+        _part1Path!(filePath);
     }
 
     [Benchmark]
-    public void Part2() 
+    public void Part2()
     {
-        Solver.SolvePart2(filePath);
+        _part2Path!(filePath);
+    }
+
+    [Benchmark]
+    public void Part1Span()
+    {
+        _part1Span!(filePath, _input);
+    }
+
+    [Benchmark]
+    public void Part2Span()
+    {
+        _part2Span!(filePath, _input);
     }
 }
 
