@@ -187,38 +187,26 @@ public static class AocHost
 
         Console.WriteLine(new string('-', 40));
     }
-    private static void PrintResult(string Name, object? Value, string? expected)
+    private static void PrintResult(string Name, long Value, string? expected)
     {
-        var result = Value?.ToString() ?? "<null>";
-
-        bool ok = false;
-        if (Value is not null)
-        {
-            ok = string.Equals(result, expected, StringComparison.OrdinalIgnoreCase);
-        }
+        var result = Value.ToString();
+        var ok = result == expected;
 
         // a wrong result also says what it should be and how far off it is (result minus expected)
         var note = "";
-        if (Value is not null && expected is not null && !ok)
+        if (expected is not null && !ok)
         {
             note = $" (expected {expected}";
-            if (long.TryParse(result, out var actual) && long.TryParse(expected, out var wanted))
-                note += $", difference {actual - wanted:+#;-#;0}";
+            if (long.TryParse(expected, out var wanted))
+                note += $", difference {Value - wanted:+#;-#;0}";
             note += ")";
         }
 
         var oldC = Console.ForegroundColor;
         // green or red only when there is an expected value to compare with, otherwise the color stays as it was
-        Console.ForegroundColor = Value == null || expected == null ? (oldC) : (ok ? ConsoleColor.Green : ConsoleColor.Red);
-        if (result.Contains(Environment.NewLine))
-        {
-            Console.WriteLine($"{Name}:{note}");
-            Console.WriteLine(result);
-        }
-        else
-        {
-            Console.WriteLine($"{Name}: {result}{note}");
-        }
+        if (expected is not null)
+            Console.ForegroundColor = ok ? ConsoleColor.Green : ConsoleColor.Red;
+        Console.WriteLine($"{Name}: {result}{note}");
         Console.ForegroundColor = oldC;
     }
 }
@@ -430,7 +418,6 @@ public static class AocInput
 // BenchmarkDotNet harness
 // --------------------------------------------------
 [Config(typeof(AoCConfig))]
-[MemoryDiagnoser]
 public class AocBenchmarks
 {
     private class AoCConfig : ManualConfig
@@ -465,7 +452,7 @@ public class AocBenchmarks
     [GlobalSetup]
     public async Task Setup()
     {
-        // Uses template defaults (2025 / 7),
+        // no command line here: year and day are the defaults from AocConfig, the input is always live
         var config = AocConfig.Parse(Array.Empty<string>());
         await AocInput.EnsureExistsAsync(config);
         filePath = AocInput.ResolveInputPath(config);
@@ -511,7 +498,7 @@ public sealed class MeanMsColumn : IColumn
 
     public string Id => "MeanMs";
     public string ColumnName => "Mean";
-    public string Legend => "";//"Mean time per op in milliseconds";
+    public string Legend => "";
     public bool AlwaysShow => true;
     public ColumnCategory Category => ColumnCategory.Statistics;
     public int PriorityInCategory => -10;
