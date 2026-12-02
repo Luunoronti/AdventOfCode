@@ -1,0 +1,3 @@
+# build for the processor of this machine, so the compiler can use everything it has
+[build]
+rustflags = ["-C", "target-cpu=native"]
