@@ -259,7 +259,7 @@ public static class AocInput
         {
             "test" => "test.txt",
             "live" => "live.txt",
-            _      => Config.InputKind // treat as literal file name
+            _      => Path.HasExtension(Config.InputKind) ? Config.InputKind : Config.InputKind + ".txt" // literal file name, .txt added when there is no extension
         };
 
         return Path.IsPathRooted(FileName) ? FileName : Path.Combine(Root, FileName);
