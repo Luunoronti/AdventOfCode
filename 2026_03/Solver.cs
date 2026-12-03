@@ -168,6 +168,7 @@ public static class Solver
                     var maxdx = height - 1 - y - dy;
                     var tableRow = (y + dy) * widthP1;
 
+                    // trees of a row in columns c1..c2 -> treeXc[after[row,c1]] up to but not including treeXc[after[row,c2+1]]
                     var b = after[tableRow + x + 1];
                     var bEnd = after[tableRow + Math.Min(x + maxdx, width - 1) + 1];
 
