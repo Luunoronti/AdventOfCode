@@ -1,5 +1,7 @@
 namespace AoC;
 
+#pragma warning disable CS0162
+
 [DefaultInput("live")]
 
 [Expected("live", Part1 = 327, Part2 = 1242)]
@@ -42,6 +44,8 @@ public static class Solver
 
         var width = stride - 1;
         if (width > 0 && FileContent[width - 1] == '\r') width--;
+        if (width == 0) return 0;
+
         var height = FileIO.GetLinesCount(FileContent);
 
         var sum = 0L;
@@ -71,13 +75,15 @@ public static class Solver
     // Benchmark: 2.202 milliseconds (2.201 580 ms)
     //            error 7.167 us | stddev 6.353 us | median 2,200.31 us
     //            no heap bytes allocated
-    public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
+    public static long SolvePart2_OG_Slow(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         var stride = FileContent.IndexOf((byte)'\n') + 1;
         if (stride == 0) return 0;
 
         var width = stride - 1;
         if (width > 0 && FileContent[width - 1] == '\r') width--;
+        if (width == 0) return 0;
+
         var height = FileIO.GetLinesCount(FileContent);
 
         var sum = 0L;
@@ -105,6 +111,81 @@ public static class Solver
                         sum++;
                     }
                 }
+            }
+        }
+        return sum;
+    }
+
+
+    // Benchmark: 522.4 microseconds (0.522 370 ms)
+    //            error 4.268 us | stddev 3.783 us | median 521.38 us
+    //            no heap bytes allocated
+    public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
+    {
+        var stride = FileContent.IndexOf((byte)'\n') + 1;
+        if (stride == 0) return 0;
+
+        var width = stride - 1;
+        if (width > 0 && FileContent[width - 1] == '\r') width--;
+        if (width == 0) return 0;
+
+        var height = FileIO.GetLinesCount(FileContent);
+        var treesCount = FileContent.Count((byte)'#');
+
+        var widthP1 = width + 1;
+        var tableSizeP1 = height * widthP1;
+
+        // x (column) of each tree
+        Span<int> treeXc = treesCount <= short.MaxValue ? stackalloc int[treesCount] : new int[treesCount];
+        // after[row,x] > index (to treeXc) of the first tree of this row at column x or later
+        Span<int> after = tableSizeP1 <= short.MaxValue ? stackalloc int[tableSizeP1] : new int[tableSizeP1];
+
+        var n = 0;
+        for (var y = 0; y < height; y++)
+        {
+            var row = FileContent.Slice(y * stride, width);
+            var tableRow = y * widthP1;
+            for (var x = 0; x < width; x++)
+            {
+                after[tableRow + x] = n;
+                if (row[x] == '#') treeXc[n++] = x;
+            }
+            after[tableRow + width] = n;
+        }
+
+        var sum = 0L;
+        for (var y = 0; y < height; y++)
+        {
+            var rowsBelow = height - 2 - y;
+            var rowEnd = after[y * widthP1 + width];
+            for (var a = after[y * widthP1]; a < rowEnd; a++)
+            {
+                var x = treeXc[a];
+                var maxdy = Math.Min(x, rowsBelow);
+
+                for (var dy = 0; dy <= maxdy; dy++)
+                {
+                    var maxdx = height - 1 - y - dy;
+                    var tableRow = (y + dy) * widthP1;
+
+                    var b = after[tableRow + x + 1];
+                    var bEnd = after[tableRow + Math.Min(x + maxdx, width - 1) + 1];
+
+                    for (; b < bEnd; b++)
+                    {
+                        var dx = treeXc[b] - x;
+
+                        var da = (y + dx) * stride + x - dy;
+                        if (FileContent[da] != '#') continue;
+
+                        var cb = (y + dy + dx) * stride + x + dx - dy;
+                        if (FileContent[cb] != '#') continue;
+
+                        sum++;
+                    }
+
+                }
+
             }
         }
         return sum;
