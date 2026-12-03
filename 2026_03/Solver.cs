@@ -32,6 +32,9 @@ namespace AoC;
 
 public static class Solver
 {
+    // Benchmark: 76.68 microseconds (0.076 680 ms)
+    //            error 0.556 us | stddev 0.520 us | median 76.64 us
+    //            no heap bytes allocated
     public static long SolvePart1(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         var stride = FileContent.IndexOf((byte)'\n') + 1;
@@ -65,6 +68,9 @@ public static class Solver
         return sum;
     }
 
+    // Benchmark: 2.202 milliseconds (2.201 580 ms)
+    //            error 7.167 us | stddev 6.353 us | median 2,200.31 us
+    //            no heap bytes allocated
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         var stride = FileContent.IndexOf((byte)'\n') + 1;
