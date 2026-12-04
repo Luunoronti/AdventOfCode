@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
@@ -7,8 +8,10 @@ using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Diagnosers;
 using BenchmarkDotNet.Filters;
+using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
+using Perfolizer.Horology;
 namespace AoC;
 
 
@@ -22,7 +25,7 @@ public static class AocHost
         if (Config.Benchmark)
         {
             var BenchmarkArgs = FilterBenchmarkArgs(Args);
-            BenchmarkRunner.Run<AocBenchmarks>(args: BenchmarkArgs);
+            BenchmarkRunner.Run<AocBenchmarks>(CreateBenchmarkConfig(), BenchmarkArgs);
             return;
         }
 
@@ -40,6 +43,19 @@ public static class AocHost
         PrintHeader(Config, Title);
         foreach (var Result in Results)
             PrintResult(Result.Name, Result.Value, Result.Expected);
+    }
+
+    // BenchmarkDotNet's defaults, with our console logger in place of the default one.
+    // the rest (columns, filter) comes from the [Config] attribute on AocBenchmarks
+    private static IConfig CreateBenchmarkConfig()
+    {
+        var Defaults = DefaultConfig.Instance;
+        return ManualConfig.CreateEmpty()
+            .AddColumnProvider(Defaults.GetColumnProviders().ToArray())
+            .AddExporter(Defaults.GetExporters().ToArray())
+            .AddAnalyser(Defaults.GetAnalysers().ToArray())
+            .AddValidator(Defaults.GetValidators().ToArray())
+            .AddLogger(new UnitUnderTableLogger());
     }
 
     // --input=all (or [DefaultInput("all")]) runs every input that has an [Expected] attribute
@@ -424,9 +440,10 @@ public class AocBenchmarks
     {
         public AoCConfig()
         {
-            AddColumn(StatisticColumn.Mean, StatisticColumn.Error, StatisticColumn.StdDev, StatisticColumn.Median);
+            // one time column of our own, with a name that says what it is, instead of the built in Mean
+            HideColumns("Mean");
+            AddColumn(SolveTimeColumn.Instance, StatisticColumn.Error, StatisticColumn.StdDev, StatisticColumn.Median);
             AddDiagnoser(MemoryDiagnoser.Default);
-            AddColumn(MeanMsColumn.Instance);
 
             // only the versions the solver really has are benchmarked
             AddFilter(new SimpleFilter(Case => FindSolver(Case.Descriptor.WorkloadMethod.Name) is not null));
@@ -492,13 +509,14 @@ public class AocBenchmarks
     }
 }
 
-public sealed class MeanMsColumn : IColumn
+// time of one solver call (mean of all measured calls), in the unit BenchmarkDotNet picked for the whole table
+public sealed class SolveTimeColumn : IColumn
 {
-    public static IColumn Instance { get; } = new MeanMsColumn();
+    public static IColumn Instance { get; } = new SolveTimeColumn();
 
-    public string Id => "MeanMs";
-    public string ColumnName => "Mean";
-    public string Legend => "";
+    public string Id => "SolveTime";
+    public string ColumnName => "Solve time";
+    public string Legend => "Time of one solver call, mean of all measured calls";
     public bool AlwaysShow => true;
     public ColumnCategory Category => ColumnCategory.Statistics;
     public int PriorityInCategory => -10;
@@ -509,16 +527,102 @@ public sealed class MeanMsColumn : IColumn
 
     public string GetValue(Summary summary, BenchmarkCase benchmarkCase, SummaryStyle style)
     {
-        var report = summary[benchmarkCase];
-        var statistics = report?.ResultStatistics;
-        if (statistics == null || double.IsNaN(statistics.Mean)) return "NA";
-        var meanNanoseconds = statistics.Mean;
-        var meanMilliseconds = meanNanoseconds / 1_000_000.0;
-        return $"{meanMilliseconds.ToString("F3", style.CultureInfo)} ms";
+        if (style.TimeUnit != null) TableUnit = style.TimeUnit;
+
+        // the value itself is the standard Mean, so digits and separators match the other columns
+        return StatisticColumn.Mean.GetValue(summary, benchmarkCase, style);
     }
 
     public bool IsAvailable(Summary summary) => true;
     public bool IsDefault(Summary summary, BenchmarkCase benchmarkCase) => false;
+
+    // unit of the table that was built last, for the line UnitUnderTableLogger prints under it
+    public static TimeUnit? TableUnit { get; private set; }
+}
+
+// console logger that prints the time unit right under the summary table, in the same form as the legend does.
+// BenchmarkDotNet writes a table row piece by piece and then ends the line,
+// so the table is over at the first line after a row that does not start with '|'
+public sealed class UnitUnderTableLogger : ILogger
+{
+    private readonly ILogger Target = ConsoleLogger.Default;
+    private bool LineStarted;
+    private bool LineIsTableRow;
+    private bool PreviousLineWasTableRow;
+
+    public string Id => nameof(UnitUnderTableLogger);
+    public int Priority => Target.Priority;
+
+    // everything before the summary (build, every iteration, statistics of every benchmark) is left out.
+    // only the name of the benchmark that starts and errors get through, so a long or failed run is not silent
+    private bool Quiet = true;
+
+    public void Write(LogKind logKind, string text)
+    {
+        if (Quiet)
+        {
+            if (logKind == LogKind.Error) Target.Write(logKind, text);
+            return;
+        }
+
+        StartLine(text);
+        Target.Write(logKind, text);
+    }
+
+    public void WriteLine()
+    {
+        if (Quiet) return;
+
+        StartLine(string.Empty);
+        EndLine();
+        Target.WriteLine();
+    }
+
+    public void WriteLine(LogKind logKind, string text)
+    {
+        if (Quiet)
+        {
+            if (text.StartsWith("// * Summary *")) Quiet = false;
+            else
+            {
+                if (logKind == LogKind.Error || text.StartsWith("// Benchmark: ")) Target.WriteLine(logKind, text);
+                return;
+            }
+        }
+
+        StartLine(text);
+        EndLine();
+        Target.WriteLine(logKind, text);
+    }
+
+    public void Flush() => Target.Flush();
+
+    private void StartLine(string Text)
+    {
+        if (LineStarted) return;
+
+        LineStarted = true;
+        LineIsTableRow = Text.StartsWith('|');
+
+        if (PreviousLineWasTableRow && !LineIsTableRow)
+            WriteUnit();
+    }
+
+    private void EndLine()
+    {
+        PreviousLineWasTableRow = LineIsTableRow;
+        LineStarted = false;
+        LineIsTableRow = false;
+    }
+
+    private void WriteUnit()
+    {
+        var Unit = SolveTimeColumn.TableUnit;
+        if (Unit is null) return;
+
+        var Seconds = (Unit.NanosecondAmount / 1e9).ToString("0.#########", CultureInfo.InvariantCulture);
+        Target.WriteLine(LogKind.Statistic, $"{"1 " + Unit.Name,-10} : 1 {Unit.Description} ({Seconds} sec)");
+    }
 }
 
 
