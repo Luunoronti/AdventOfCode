@@ -791,6 +791,42 @@ public static partial class FileIO
         return boxesCount + 1;
     }
 
+    // takes the next line off the front of Rest, without its line ending (\n or \r\n).
+    // returns false when nothing is left. empty lines are returned too, unless SkipEmpty is set.
+    // a file that ends with a line ending does not give one more empty line after it
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    public static bool TryReadLine(ref ReadOnlySpan<byte> Rest, out ReadOnlySpan<byte> Line, bool SkipEmpty = false)
+    {
+        while (Rest.Length > 0)
+        {
+            var end = Rest.IndexOf((byte)'\n');
+            Line = end < 0 ? Rest : Rest[..end];
+            Rest = end < 0 ? default : Rest[(end + 1)..];
+
+            if (Line.Length > 0 && Line[^1] == '\r') Line = Line[..^1];
+            if (Line.Length > 0 || !SkipEmpty) return true;
+        }
+
+        Line = default;
+        return false;
+    }
+
+    // copies Content into Buffer without line endings (\n and \r), so all lines become one.
+    // returns the used part of Buffer. Buffer must be at least as long as Content, the caller owns it:
+    //   var code = FileIO.MergeLines(FileContent, stackalloc byte[FileContent.Length]);
+    public static Span<byte> MergeLines(ReadOnlySpan<byte> Content, Span<byte> Buffer)
+    {
+        var len = 0;
+        for (var i = 0; i < Content.Length; i++)
+        {
+            var c = Content[i];
+            if (c == '\n' || c == '\r') continue;
+            Buffer[len++] = c;
+        }
+
+        return Buffer[..len];
+    }
+
     private const uint GenericRead = 0x80000000;
     private const uint FileShareRead = 0x00000001;
     private const uint OpenExisting = 3;

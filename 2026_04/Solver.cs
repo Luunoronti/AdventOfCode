@@ -16,16 +16,8 @@ public static class Solver
         var sum = 0;
         var rest = FileContent;
 
-        while (rest.Length > 0)
+        while (FileIO.TryReadLine(ref rest, out var line, SkipEmpty: true))
         {
-            // get one line from the buffer
-            var end = rest.IndexOf((byte)'\n');
-            var line = end < 0 ? rest : rest[..end];
-            rest = end < 0 ? default : rest[(end + 1)..];
-
-            if (line.Length > 0 && line[^1] == '\r') line = line[..^1];
-            if (line.Length == 0) continue;
-
             for (var p = 1; p <= line.Length; p++)
             {
                 if (!DoesFit(line, pattern[..p])) continue;
@@ -33,9 +25,7 @@ public static class Solver
                 sum += p;
                 break;
             }
-
         }
-
         return sum;
     }
 
@@ -44,15 +34,8 @@ public static class Solver
     //            no heap bytes allocated
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {
-        Span<byte> code = stackalloc byte[FileContent.Length];
-        var len = 0;
-        for (var i = 0; i < FileContent.Length; i++)
-        {
-            var clr = FileContent[i];
-            if (clr == '\n' || clr == '\r') continue;
-            code[len++] = clr;
-        }
-        code = code[..len];
+        var code = FileIO.MergeLines(FileContent, stackalloc byte[FileContent.Length]);
+        var len = code.Length;
 
         Span<byte> pattern = stackalloc byte[len];
 
