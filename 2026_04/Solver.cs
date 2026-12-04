@@ -47,8 +47,8 @@ public static class Solver
         {
             // HasConflict calls are not required
             // and are here for optimization only
-            // check normal vrsion for what those do
-            // Vec256 versions were made with Claude assist to help out and check for errors
+            // check normal vrsions for what those do
+            // Vec256 versions were made with Claude assist - I don't remember that API
 
             //if (HasConflict(code, p)) continue;
             if (HasConflictVec256(code, p)) continue;
