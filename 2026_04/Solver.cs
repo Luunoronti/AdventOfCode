@@ -6,6 +6,9 @@ namespace AoC;
 [Expected("live", Part1 = 8039, Part2 = 1765)]
 public static class Solver
 {
+    // Benchmark: 100.6 microseconds (0.100 600 ms)
+    //            error 0.51 us | stddev 0.46 us | median 100.6 us
+    //            no heap bytes allocated
     public static long SolvePart1(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         Span<byte> pattern = FileContent.Length <= short.MaxValue ? stackalloc byte[FileContent.Length] : new byte[FileContent.Length];
@@ -36,6 +39,9 @@ public static class Solver
         return sum;
     }
 
+    // Benchmark: 898.1 microseconds (0.898 100 ms)
+    //            error 2.11 us | stddev 1.87 us | median 898.0 us
+    //            no heap bytes allocated
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {
         Span<byte> code = stackalloc byte[FileContent.Length];
