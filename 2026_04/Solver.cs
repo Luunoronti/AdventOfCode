@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace AoC;
 
 [DefaultInput("test")]
@@ -40,7 +43,15 @@ public static class Solver
         Span<byte> pattern = stackalloc byte[len];
 
         for (var p = 1; p <= len; p++)
+        {
+            // HasConflict calls are not required
+            // and are here for optimization only
+            
+            //if (HasConflict(code, p)) continue;  // this makes the solver 4 times faster
+            if (HasConflictVec256(code, p)) continue;  // this makes the solver 10 times faster
+
             if (DoesFit(code, pattern[..p])) return p;
+        }
 
         return 0;
     }
@@ -64,6 +75,52 @@ public static class Solver
             if (slot == pattern.Length) slot = 0;
         }
         return true;
+    }
+
+    
+    private static bool HasConflict(ReadOnlySpan<byte> line, int p)
+    {
+        for (var i = 0; i + p < line.Length; i++)
+        {
+            var a = line[i];
+            var b = line[i + p];
+            if (a != b && a != '?' && b != '?') return true;
+        }
+        return false;
+    }
+
+
+    private static bool HasConflictVec256(ReadOnlySpan<byte> line, int p)
+    {
+        var pairs = line.Length - p;
+        var i = 0;
+
+        if (Vector256.IsHardwareAccelerated && pairs >= 32)
+        {
+            ref var first = ref MemoryMarshal.GetReference(line);
+            var unknown = Vector256.Create((byte)'?');
+
+            // 32 pairs at once. the last byte read is i + p + 31, still inside the line
+            for (; i <= pairs - 32; i += 32)
+            {
+                var a = Vector256.LoadUnsafe(ref first, (nuint)i);
+                var b = Vector256.LoadUnsafe(ref first, (nuint)(i + p));
+
+                // pair is fine when both are equal or at least one of them is unknown
+                var fine = Vector256.Equals(a, b) | Vector256.Equals(a, unknown) | Vector256.Equals(b, unknown);
+                if (fine != Vector256<byte>.AllBitsSet) return true;
+            }
+        }
+
+        // the rest, less than 32 pairs
+        for (; i < pairs; i++)
+        {
+            var a = line[i];
+            var b = line[i + p];
+            if (a != b && a != '?' && b != '?') return true;
+        }
+
+        return false;
     }
 
 }
