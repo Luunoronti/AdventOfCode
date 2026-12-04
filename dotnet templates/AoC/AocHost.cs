@@ -1,8 +1,12 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
@@ -814,10 +818,37 @@ public static partial class FileIO
     // copies Content into Buffer without line endings (\n and \r), so all lines become one.
     // returns the used part of Buffer. Buffer must be at least as long as Content, the caller owns it:
     //   var code = FileIO.MergeLines(FileContent, stackalloc byte[FileContent.Length]);
+    // 8 bytes at once: the bytes to keep are squeezed together with pext and written as one word
     public static Span<byte> MergeLines(ReadOnlySpan<byte> Content, Span<byte> Buffer)
     {
+        // the fast loop writes without bounds checks, so this is checked once, here
+        if (Buffer.Length < Content.Length) throw new ArgumentException("Buffer is shorter than Content", nameof(Buffer));
+
         var len = 0;
-        for (var i = 0; i < Content.Length; i++)
+        var i = 0;
+
+        if (Bmi2.X64.IsSupported && Vector128.IsHardwareAccelerated)
+        {
+            ref var source = ref MemoryMarshal.GetReference(Content);
+            ref var target = ref MemoryMarshal.GetReference(Buffer);
+            var lf = Vector128.Create((byte)'\n');
+            var cr = Vector128.Create((byte)'\r');
+
+            // a whole word is written every time, but len moves on only by the bytes that were kept.
+            // len never gets ahead of i, so the write stays inside Buffer
+            for (; i <= Content.Length - 8; i += 8)
+            {
+                var word = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref source, i));
+                var bytes = Vector128.CreateScalar(word).AsByte();
+                var endings = (Vector128.Equals(bytes, lf) | Vector128.Equals(bytes, cr)).AsUInt64().ToScalar();
+
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref target, len), Bmi2.X64.ParallelBitExtract(word, ~endings));
+                len += 8 - BitOperations.PopCount(endings) / 8;
+            }
+        }
+
+        // the rest, and everything when there is no BMI2
+        for (; i < Content.Length; i++)
         {
             var c = Content[i];
             if (c == '\n' || c == '\r') continue;

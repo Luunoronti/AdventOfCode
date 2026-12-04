@@ -23,7 +23,8 @@ public static class Solver
         {
             for (var p = 1; p <= line.Length; p++)
             {
-                if (!DoesFit(line, pattern[..p])) continue;
+                //if (!DoesFit(line, pattern[..p])) continue;
+                if (!DoesFitVec256(line, pattern[..p])) continue;
 
                 sum += p;
                 break;
@@ -46,11 +47,14 @@ public static class Solver
         {
             // HasConflict calls are not required
             // and are here for optimization only
-            
-            //if (HasConflict(code, p)) continue;  // this makes the solver 4 times faster
-            if (HasConflictVec256(code, p)) continue;  // this makes the solver 10 times faster
+            // check normal vrsion for what those do
+            // Vec256 versions were made with Claude assist to help out and check for errors
 
-            if (DoesFit(code, pattern[..p])) return p;
+            //if (HasConflict(code, p)) continue;
+            if (HasConflictVec256(code, p)) continue;
+
+            //if (DoesFit(code, pattern[..p])) return p;
+            if (DoesFitVec256(code, pattern[..p])) return p;
         }
 
         return 0;
@@ -76,8 +80,6 @@ public static class Solver
         }
         return true;
     }
-
-    
     private static bool HasConflict(ReadOnlySpan<byte> line, int p)
     {
         for (var i = 0; i + p < line.Length; i++)
@@ -90,6 +92,7 @@ public static class Solver
     }
 
 
+    // true when two known colors that stand exactly p apart are different, so p can not be the pattern length
     private static bool HasConflictVec256(ReadOnlySpan<byte> line, int p)
     {
         var pairs = line.Length - p;
@@ -121,6 +124,51 @@ public static class Solver
         }
 
         return false;
+    }
+
+    // the first p colors are the pattern, every next block of p colors is merged into it.
+    // '?' in the pattern means that the color of this slot is not known yet
+    private static bool DoesFitVec256(ReadOnlySpan<byte> line, Span<byte> pattern)
+    {
+        var p = pattern.Length;
+        line[..p].CopyTo(pattern);
+
+        var unknown = Vector256.Create((byte)'?');
+        ref var known = ref MemoryMarshal.GetReference(pattern);
+
+        for (var start = p; start < line.Length; start += p)
+        {
+            var block = line.Slice(start, Math.Min(p, line.Length - start));
+            ref var colors = ref MemoryMarshal.GetReference(block);
+            var i = 0;
+
+            if (Vector256.IsHardwareAccelerated)
+            {
+                for (; i <= block.Length - 32; i += 32)
+                {
+                    var a = Vector256.LoadUnsafe(ref known, (nuint)i);
+                    var b = Vector256.LoadUnsafe(ref colors, (nuint)i);
+
+                    var notKnownYet = Vector256.Equals(a, unknown);
+                    var fine = Vector256.Equals(a, b) | notKnownYet | Vector256.Equals(b, unknown);
+                    if (fine != Vector256<byte>.AllBitsSet) return false;
+
+                    // take the color from the block where the pattern had none
+                    Vector256.ConditionalSelect(notKnownYet, b, a).StoreUnsafe(ref known, (nuint)i);
+                }
+            }
+
+            // the rest of the block, less than 32 colors
+            for (; i < block.Length; i++)
+            {
+                var a = pattern[i];
+                var b = block[i];
+                if (a == '?') pattern[i] = b;
+                else if (b != '?' && b != a) return false;
+            }
+        }
+
+        return true;
     }
 
 }
