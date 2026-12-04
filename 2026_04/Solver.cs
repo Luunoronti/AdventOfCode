@@ -9,8 +9,8 @@ namespace AoC;
 [Expected("live", Part1 = 8039, Part2 = 1765)]
 public static class Solver
 {
-    // Benchmark: 98.80 microseconds (0.098 800 ms)
-    //            error 0.311 us | stddev 0.291 us | median 98.72 us
+    // Benchmark: 92.117 microseconds (0.092 117 ms)
+    //            error 0.6149 us | stddev 0.5752 us | median 91.935 us
     //            no heap bytes allocated
     public static long SolvePart1(string FilePath, ReadOnlySpan<byte> FileContent)
     {
@@ -33,8 +33,8 @@ public static class Solver
         return sum;
     }
 
-    // Benchmark: 71.06 microseconds (0.071 060 ms)
-    //            error 0.381 us | stddev 0.357 us | median 71.07 us
+    // Benchmark: 6.284 microseconds (0.006 284 ms)
+    //            error 0.0353 us | stddev 0.0331 us | median 6.283 us
     //            no heap bytes allocated
     public static long SolvePart2(string FilePath, ReadOnlySpan<byte> FileContent)
     {
